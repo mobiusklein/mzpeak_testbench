@@ -5,6 +5,7 @@ import subprocess
 import sys
 import json
 
+from datetime import datetime
 from pathlib import Path
 
 import click
@@ -19,10 +20,16 @@ def run_on_files(root: Path, command: str) -> int:
     for f in files:
         cmd = command.replace("{}", f'"{os.fspath(f)}"')
         print(f"+ {cmd}".encode('utf8'), flush=True)
-        result = subprocess.run(cmd, shell=True)
+        result = subprocess.run(cmd, shell=True, stderr=subprocess.PIPE, stdout=subprocess.PIPE)
         if result.returncode != 0:
             print(f"  exit {result.returncode}", file=sys.stderr, flush=True)
-            failures[f] = {'stderr': result.stderr, 'stdout': result.stdout, 'exitcode': result.returncode}
+            print(f"\tSTDOUT={result.stdout.decode()}")
+            print(f"\tSTDERR={result.stderr.decode()}")
+            failures[str(f.relative_to(root))] = {
+                "stderr": result.stderr.decode(),
+                "stdout": result.stdout.decode(),
+                "exitcode": result.returncode,
+            }
 
     return failures
 
@@ -34,7 +41,8 @@ def run_on_files(root: Path, command: str) -> int:
     required=False,
     default=Path("pwiz_mzml"),
 )
-def main(command: str, root_dir: Path | None = Path("pwiz_mzml")):
+@click.option("-t", "--trace-file-path", type=click.Path(writable=True, file_okay=True, dir_okay=False, path_type=Path), required=False, default=None, help="A JSON file to store the outcomes of failed jobs")
+def main(command: str, root_dir: Path = Path("pwiz_mzml"), trace_file_path: Path | None = None):
     """
     Run a shell command on each mzML file in ROOT_DIR, where the mzML file's path
     replaces the placeholder symbol `{}`.
@@ -42,12 +50,17 @@ def main(command: str, root_dir: Path | None = Path("pwiz_mzml")):
     Example: python run_on_mzml.py "echo {}"
     """
     root = root_dir
-
+    start = datetime.now()
     if not root.is_dir():
         print(f"Error: '{root}' is not a directory", file=sys.stderr)
         sys.exit(1)
 
     failures = run_on_files(root, command)
+    if trace_file_path:
+        print(f"Writing error log traces to {trace_file_path}")
+        json.dump(failures, trace_file_path.open('wt'), indent=2, sort_keys=True)
+    end = datetime.now()
+    print(f"{end - start} elapsed")
     sys.exit(min(len(failures), 1))
 
 
