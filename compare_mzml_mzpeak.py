@@ -24,7 +24,11 @@ def main(mzml_path: Path):
     for spec in mzpeak_reader:
         ref_spec = mzml_reader.get_by_id(spec['id'])
         assert spec['id'] == ref_spec['id']
-        assert spec['index'] == ref_spec['index']
+        # Wavelength spectra are stored in the same collection in mzML but a
+        # separate collection in mzPeak so indices would no longer be in sync
+        if not mzpeak_reader.wavelength_data:
+            assert spec['index'] == ref_spec['index']
+        assert spec['ms level'] == ref_spec['ms level']
 
         arrays = {k for k in spec.keys() if k.startswith(" array")} | {k for k in ref_spec.keys() if k.startswith(" array")}
         for key in arrays:

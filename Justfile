@@ -6,6 +6,7 @@ convert:
     #!/usr/bin/env bash
 
     export LANG=C.UTF-8
+    export RUST_LOG=debug
 
     python -u run_on_mzml.py -t convert_trace.json "mzpeak_prototyping convert -d {}" pwiz_mzml 2>&1 | tee convert_log.txt
 
